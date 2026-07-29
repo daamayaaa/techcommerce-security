@@ -1,0 +1,113 @@
+{
+  "descripcion": "Conjunto de payloads de prueba para el endpoint POST /api/productos de TechCommerce S.A.S. Uso: pruebas manuales (Postman/curl), fuzzing (Burp Intruder, ffuf) y automatizacion DAST (OWASP ZAP).",
+  "endpoint": "POST /api/productos",
+  "casos": [
+    {
+      "id": "VAL-01",
+      "categoria": "valido",
+      "objetivo": "Caso base valido, debe retornar 201",
+      "payload": { "nombre": "Teclado mecanico", "precio": 150000, "stock": 10, "categoria": "Perifericos" }
+    },
+    {
+      "id": "INJ-01",
+      "categoria": "inyeccion_sql",
+      "objetivo": "Tautologia SQL en campo texto",
+      "payload": { "nombre": "' OR '1'='1", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "INJ-02",
+      "categoria": "inyeccion_sql",
+      "objetivo": "Intento de sentencia destructiva encadenada",
+      "payload": { "nombre": "x'; DROP TABLE producto; --", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "XSS-01",
+      "categoria": "xss_almacenado",
+      "objetivo": "Script embebido para XSS persistente si se renderiza sin escape",
+      "payload": { "nombre": "<script>alert(document.cookie)</script>", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "XSS-02",
+      "categoria": "xss_almacenado",
+      "objetivo": "Vector con atributo de evento HTML",
+      "payload": { "nombre": "<img src=x onerror=alert(1)>", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "OVF-01",
+      "categoria": "desbordamiento_datos",
+      "objetivo": "Cadena de 10000 caracteres para probar limites y DoS por payload grande",
+      "payload": { "nombre": "AAAAAAAAAA... (repetido 10000 veces, generar con script)", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "NUM-01",
+      "categoria": "limites_numericos",
+      "objetivo": "Precio negativo, debe rechazarse (400)",
+      "payload": { "nombre": "Producto", "precio": -50, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "NUM-02",
+      "categoria": "limites_numericos",
+      "objetivo": "Precio con valor extremo (overflow logico de negocio)",
+      "payload": { "nombre": "Producto", "precio": 999999999999, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "NUM-03",
+      "categoria": "limites_numericos",
+      "objetivo": "Stock negativo, debe rechazarse (400)",
+      "payload": { "nombre": "Producto", "precio": 100, "stock": -5, "categoria": "test" }
+    },
+    {
+      "id": "TYPE-01",
+      "categoria": "confusion_de_tipos",
+      "objetivo": "Tipo incorrecto en precio (string en vez de numero)",
+      "payload": { "nombre": "Producto", "precio": "cien mil", "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "NULL-01",
+      "categoria": "valores_nulos",
+      "objetivo": "Campos requeridos ausentes",
+      "payload": { "nombre": null, "precio": null, "stock": null, "categoria": null }
+    },
+    {
+      "id": "MASS-01",
+      "categoria": "mass_assignment",
+      "objetivo": "Intento de inyectar campo 'id' para forzar sobrescritura de un registro existente",
+      "payload": { "id": 1, "nombre": "Producto suplantado", "precio": 1, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "UNI-01",
+      "categoria": "unicode_y_caracteres_especiales",
+      "objetivo": "Caracteres unicode/emoji y bytes nulos para probar manejo de encoding",
+      "payload": { "nombre": "Producto\u0000\ud83d\ude00\u202e", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "PATH-01",
+      "categoria": "path_traversal",
+      "objetivo": "Intento de path traversal en un campo de texto",
+      "payload": { "nombre": "../../../../etc/passwd", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "NOSQL-01",
+      "categoria": "inyeccion_nosql_generica",
+      "objetivo": "Operador tipo NoSQL embebido como texto, prueba de sanitizacion generica",
+      "payload": { "nombre": "{\"$ne\": null}", "precio": 100, "stock": 1, "categoria": "test" }
+    },
+    {
+      "id": "JSON-01",
+      "categoria": "malformado",
+      "objetivo": "JSON estructuralmente invalido (probar con el body literal, no como objeto)",
+      "payload_literal": "{ \"nombre\": \"Producto\", \"precio\": 100, \"stock\": 1, \"categoria\": \"test\" "
+    }
+  ],
+  "casos_busqueda_get": {
+    "endpoint": "GET /api/productos?nombre={payload}",
+    "payloads": [
+      "' OR '1'='1",
+      "'; DROP TABLE producto; --",
+      "' UNION SELECT NULL,NULL,NULL,NULL --",
+      "<script>alert(1)</script>",
+      "%00",
+      "../../../../etc/passwd"
+    ]
+  }
+}

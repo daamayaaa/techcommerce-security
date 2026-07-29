@@ -1,0 +1,140 @@
+// Jenkinsfile (Windows) - Pipeline CI/CD con puertas de calidad de seguridad
+// Proyecto: techcommerce-security (TechCommerce S.A.S.)
+// Version adaptada para agentes Jenkins que corren sobre Windows (usa 'bat' en vez de 'sh').
+//
+// Etapas: build -> pruebas funcionales -> pruebas de intrusion -> SAST (SonarQube)
+//         -> SCA (OWASP Dependency-Check) -> Quality Gate -> empaquetado
+//
+// Requisitos en el agente Jenkins (Windows):
+//   - JDK 8 instalado y configurado en Manage Jenkins > Tools (nombre 'jdk8')
+//   - Maven 3.8+ instalado y configurado en Manage Jenkins > Tools (nombre 'maven-3.8')
+//   - Plugin "SonarQube Scanner for Jenkins" con un servidor SonarQube
+//     llamado 'sonarqube-server' en Manage Jenkins > System
+//   - Credencial 'sonar-token' (Secret text) con el token del proyecto en SonarQube
+//   - mvn.cmd debe estar disponible en el PATH del agente (lo agrega el plugin de Maven)
+
+pipeline {
+    agent any
+
+    tools {
+        maven 'maven-3.8'
+        jdk 'jdk8'
+    }
+
+    environment {
+        SONAR_PROJECT_KEY = 'techcommerce-security'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                bat 'mvn -B -DskipTests clean compile'
+            }
+        }
+
+        stage('Pruebas funcionales') {
+            steps {
+                bat 'mvn -B test "-Dtest=co.edu.uniminuto.techcommerce.functional.*"'
+            }
+            post {
+                always {
+                    junit '**/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Pruebas de intrusion (pentest automatizado)') {
+            steps {
+                bat 'mvn -B test "-Dtest=co.edu.uniminuto.techcommerce.pentest.*"'
+            }
+            post {
+                always {
+                    junit '**/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Cobertura (JaCoCo)') {
+            steps {
+                bat 'mvn -B jacoco:report'
+            }
+        }
+
+        stage('SAST - Analisis estatico SonarQube') {
+            steps {
+                withSonarQubeEnv('sonarqube-server') {
+                    withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+                        bat "mvn -B sonar:sonar -Dsonar.projectKey=%SONAR_PROJECT_KEY% -Dsonar.login=%SONAR_TOKEN%"
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate (bloqueante)') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('SCA - Analisis de dependencias (OWASP Dependency-Check)') {
+            steps {
+                bat 'mvn -B org.owasp:dependency-check-maven:check'
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'target/dependency-check-report.*', allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Empaquetado') {
+            steps {
+                bat 'mvn -B -DskipTests package'
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+                }
+            }
+        }
+
+        stage('DAST - Escaneo dinamico (referencia OWASP ZAP)') {
+            steps {
+                echo '''
+                Etapa de referencia para integrar OWASP ZAP Baseline Scan contra
+                un entorno desplegado (staging). En Windows, si Docker Desktop
+                esta disponible en el agente, se puede ejecutar por ejemplo:
+
+                docker run --rm -t owasp/zap2docker-stable zap-baseline.py ^
+                    -t http://techcommerce-staging:8080 ^
+                    -J zap-report.json -r zap-report.html
+
+                Si el agente Windows no tiene Docker, se recomienda delegar
+                esta etapa a un agente Linux (label 'linux') dentro del mismo
+                pipeline mediante un bloque "node('linux') { ... }", o ejecutar
+                el ZAP CLI nativo para Windows descargado previamente.
+                '''
+            }
+        }
+    }
+
+    post {
+        failure {
+            echo 'Build o alguna puerta de seguridad fallo. Revisar reportes de pruebas, SonarQube y Dependency-Check.'
+        }
+    }
+}
