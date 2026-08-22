@@ -1,0 +1,473 @@
+{
+  "info": {
+    "name": "TechCommerce S.A.S. - Pruebas funcionales y de seguridad",
+    "description": "Coleccion de pruebas para el microservicio de catalogo de productos (Spring Boot / Java 8). Incluye casos funcionales (CP-F01-CP-F05), casos de intrusion (CP-P01, CP-P02) y un conjunto de fuzzing por categoria. Requiere la variable de entorno base_url (por defecto http://localhost:8080) y, para las operaciones protegidas, admin_user/admin_pass.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080", "type": "string" },
+    { "key": "admin_user", "value": "admin", "type": "string" },
+    { "key": "admin_pass", "value": "CambiarEnProduccion123!", "type": "string" },
+    { "key": "producto_id", "value": "1", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01 - Funcionales (CP-F01 a CP-F05)",
+      "item": [
+        {
+          "name": "CP-F01 - Crear producto valido",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{admin_user}}" },
+                { "key": "password", "value": "{{admin_pass}}" }
+              ]
+            },
+            "url": "{{base_url}}/api/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Teclado mecanico\",\n  \"precio\": 150000,\n  \"stock\": 10,\n  \"categoria\": \"Perifericos\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F01: 201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('CP-F01: producto creado con nombre correcto', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.nombre).to.eql('Teclado mecanico');",
+              "  pm.collectionVariables.set('producto_id', body.id);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-F02 - Crear producto con precio negativo",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{admin_user}}" },
+                { "key": "password", "value": "{{admin_pass}}" }
+              ]
+            },
+            "url": "{{base_url}}/api/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Mouse\",\n  \"precio\": -10,\n  \"stock\": 5,\n  \"categoria\": \"Perifericos\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F02: 400 Bad Request', () => pm.response.to.have.status(400));"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-F03 - Consultar producto inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/productos/999999"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F03: 404 Not Found', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-F04 - Actualizar producto existente",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{admin_user}}" },
+                { "key": "password", "value": "{{admin_pass}}" }
+              ]
+            },
+            "url": "{{base_url}}/api/productos/{{producto_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Teclado mecanico RGB\",\n  \"precio\": 180000,\n  \"stock\": 8,\n  \"categoria\": \"Perifericos\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F04: 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('CP-F04: nombre actualizado', () => {",
+              "  pm.expect(pm.response.json().nombre).to.eql('Teclado mecanico RGB');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-F05 - Eliminar producto",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{admin_user}}" },
+                { "key": "password", "value": "{{admin_pass}}" }
+              ]
+            },
+            "url": "{{base_url}}/api/productos/{{producto_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F05: 204 No Content', () => pm.response.to.have.status(204));"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-F05b - Verificar eliminacion (debe dar 404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/productos/{{producto_id}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-F05b: 404 Not Found tras eliminar', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "02 - Pentest (CP-P01, CP-P02)",
+      "item": [
+        {
+          "name": "CP-P02 - Acceso no autorizado a escritura",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Producto intruso\",\n  \"precio\": 1,\n  \"stock\": 1,\n  \"categoria\": \"x\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-P02: 401 o 403 sin credenciales', () => {",
+              "  pm.expect([401,403]).to.include(pm.response.code);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-P01a - Fuzz SQLi tautologia en busqueda",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/productos?nombre=' OR '1'='1",
+              "host": ["{{base_url}}"], "path": ["api","productos"],
+              "query": [{ "key": "nombre", "value": "' OR '1'='1" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-P01a: 200 OK sin error interno', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-P01b - Fuzz SQLi DROP TABLE en busqueda",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/productos?nombre='; DROP TABLE producto; --",
+              "host": ["{{base_url}}"], "path": ["api","productos"],
+              "query": [{ "key": "nombre", "value": "'; DROP TABLE producto; --" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-P01b: 200 OK sin error interno', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "CP-P01c - Fuzz XSS en busqueda",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/productos?nombre=<script>alert(1)</script>",
+              "host": ["{{base_url}}"], "path": ["api","productos"],
+              "query": [{ "key": "nombre", "value": "<script>alert(1)</script>" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('CP-P01c: 200 OK sin ejecutar/reflejar script', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "03 - Fuzzing por categoria (POST /api/productos)",
+      "item": [
+        {
+          "name": "INJ-01 - Inyeccion SQL tautologica en nombre",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"' OR '1'='1\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('INJ-01: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "INJ-02 - Inyeccion SQL destructiva encadenada",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"x'; DROP TABLE producto; --\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('INJ-02: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "XSS-01 - Script embebido en nombre",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"<script>alert(document.cookie)</script>\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('XSS-01: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "XSS-02 - Vector con atributo de evento HTML",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"<img src=x onerror=alert(1)>\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('XSS-02: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "NUM-01 - Precio negativo",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Producto\",\n  \"precio\": -50,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('NUM-01: 400 Bad Request', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "NUM-02 - Precio con valor extremo",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Producto\",\n  \"precio\": 999999999999,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('NUM-02: 400 Bad Request (excede maximo)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "NUM-03 - Stock negativo",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Producto\",\n  \"precio\": 100,\n  \"stock\": -5,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('NUM-03: 400 Bad Request', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "TYPE-01 - Confusion de tipos en precio",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Producto\",\n  \"precio\": \"cien mil\",\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('TYPE-01: 400 Bad Request', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "NULL-01 - Campos requeridos nulos",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": null,\n  \"precio\": null,\n  \"stock\": null,\n  \"categoria\": null\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('NULL-01: 400 Bad Request', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "MASS-01 - Mass assignment forzando id",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"id\": 1,\n  \"nombre\": \"Producto suplantado\",\n  \"precio\": 1,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('MASS-01: el id enviado no debe sobrescribir un registro existente', () => {",
+            "  pm.response.to.have.status(201);",
+            "  const body = pm.response.json();",
+            "  pm.expect(body.id).to.not.eql(1);",
+            "});"
+          ]}}]
+        },
+        {
+          "name": "PATH-01 - Path traversal en nombre",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"../../../../etc/passwd\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('PATH-01: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "NOSQL-01 - Operador tipo NoSQL como texto",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"{\\\"$ne\\\": null}\",\n  \"precio\": 100,\n  \"stock\": 1,\n  \"categoria\": \"test\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('NOSQL-01: rechazado por patron de validacion (400)', () => pm.response.to.have.status(400));"
+          ]}}]
+        },
+        {
+          "name": "JSON-01 - Cuerpo JSON malformado",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{ \"nombre\": \"Producto\", \"precio\": 100, \"stock\": 1, \"categoria\": \"test\" " }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('JSON-01: el servidor no debe devolver 500 ni stacktrace', () => {",
+            "  pm.expect(pm.response.code).to.not.eql(500);",
+            "});"
+          ]}}]
+        },
+        {
+          "name": "OVF-01 - Cadena muy larga (10000 caracteres)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "basic", "basic": [
+              { "key": "username", "value": "{{admin_user}}" },
+              { "key": "password", "value": "{{admin_pass}}" }
+            ]},
+            "url": "{{base_url}}/api/productos",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const nombreLargo = 'A'.repeat(10000);",
+                "const body = { nombre: nombreLargo, precio: 100, stock: 1, categoria: 'test' };",
+                "pm.request.body.update(JSON.stringify(body));"
+              ]}
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test('OVF-01: 400 Bad Request (excede longitud maxima de 100)', () => pm.response.to.have.status(400));"
+              ]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
