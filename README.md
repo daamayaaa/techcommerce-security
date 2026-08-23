@@ -114,8 +114,6 @@ curl -X POST http://localhost:8080/api/productos \
   -d '{"nombre":"Teclado mecanico","precio":150000,"stock":10,"categoria":"Perifericos"}'
 ```
 
-Ver la especificación completa (formatos de request/response y códigos de error) en `Documentacion_Tecnica_y_Manual_Usuario_TechCommerce.docx`.
-
 ## Pruebas con Postman
 
 1. Importar `TechCommerce_Postman_Collection.json` y `TechCommerce_Postman_Environment.json` en Postman.
